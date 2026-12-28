@@ -2,6 +2,8 @@
 
 Compare crafting costs, estimated profit and skill-up chances in the **Profit** tab of the World of Warcraft Forever Auction House.
 
+![Profit tab showing recipes sorted by profit and the cost breakdown for Green Leather Armor](docs/profit-tab.png)
+
 ## Install
 
 1. Download the latest **ForeverProfit-vN.zip** addon package from [Releases](https://github.com/LarsEckart/ForeverProfit/releases/latest). Do not use the GitHub source archive.
