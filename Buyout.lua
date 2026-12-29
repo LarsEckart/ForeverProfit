@@ -1,5 +1,5 @@
 local _, F = ...
-local AH, L = C_AuctionHouse, ProfLevelHelper
+local AH, L = C_AuctionHouse, F.Provider
 local quotes, failed, request = {}, {}
 local events = CreateFrame('Frame')
 
@@ -103,6 +103,5 @@ events:SetScript('OnEvent',function(_,event,key)
     end
     -- Do not replace a cached quote with an incomplete empty page.
     if units == 0 and L.API.Call(full,key) ~= true then return end
-    local engine = ProfLevelHelperPricing
-    finish(r,engine.FlatTiers(engine.BuildCurve(listings,0)))
+    finish(r,F.FlatTiers(listings))
 end)

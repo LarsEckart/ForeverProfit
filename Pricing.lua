@@ -1,5 +1,5 @@
 local _, F = ...
-local L = ProfLevelHelper
+local L = F.Provider
 local min = math.min
 
 local tiers = F.Tiers
@@ -29,6 +29,25 @@ local bands = {
     {55,11176,3.5,16202,14343}, {60,16204,1.5,16203,14344},
     {65,16204,3.5,16203,14344},
 }
+
+-- Full scans need only the items used by this character's crafting rows.
+function F.CraftingItems()
+    local wanted = {}
+    local professions = L.LearnedProfessions()
+    for line in pairs(professions) do
+        for _,entry in pairs(L.RecipeData[line]) do
+            wanted[entry[5]] = true
+            for i=1,#entry[7],2 do wanted[entry[7][i]] = true end
+        end
+    end
+    if next(wanted) and professions[333] then
+        for _,band in ipairs(bands) do
+            wanted[band[2]],wanted[band[4]] = true,true
+            if band[5] then wanted[band[5]] = true end
+        end
+    end
+    return wanted
+end
 
 local function disenchant(class, level)
     if (class ~= 2 and class ~= 4) or not level or level < 5 then return end
@@ -91,13 +110,17 @@ function F.Rows(skillOnly, knownOnly, sortKey)
         for _, sid in ipairs((saved[line] or {}).known or {}) do known[sid] = true end
         if not next(known) then missing[#missing+1] = L.ProfessionName(line) end
         for sid, entry in pairs(L.RecipeData[line]) do
-            local chance = skill.rank < skill.maximum and L.CalcSkillUpChance(entry[2], entry[1], skill.rank) or 0
-            if (not skillOnly or chance > 0) and (entry[5] or 0) > 0 then
+            local chance = 0
+            if skill.rank < skill.maximum then
+                chance = L.CalcSkillUpChance(entry[2], entry[1], skill.rank)
+            end
+            local canAdvance = (chance and chance > 0) or (chance == nil and entry.active)
+            if (not skillOnly or canAdvance) and (entry[5] or 0) > 0 then
                 local learned = known[sid] or L.API.KnowsSpell(sid)
                 local rank = ((L.db.RecipeOverrides or {})[sid] or {}).learn or L.RecipeLearnRank(sid, entry)
                 if learned or (not knownOnly and rank and rank <= skill.rank
                     and (entry[11] or 0) % 2 == 0 and not (L.db.RecipeBlacklist or {})[sid]) then
-                    local row = {sid=sid, line=line, learned=learned, chance=chance, rank=rank, skill=skill.rank}
+                    local row = {sid=sid, line=line, learned=learned, chance=chance, difficulty=entry.difficulty, rank=rank, skill=skill.rank}
                     evaluate(row, entry, professions[333])
                     rows[#rows+1] = row
                 end

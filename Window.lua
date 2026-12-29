@@ -1,6 +1,6 @@
 local _, F = ...
-local L = ProfLevelHelper
-local panel, tab, status, hint, skill, learned, sortButton
+local L = F.Provider
+local host, panel, tab, status, hint, skill, learned, sortButton
 local rows, buttons, offset, sortKey = {}, {}, 0, 'profit'
 local selected, queued, scroll, child
 local function gold(copper)
@@ -78,29 +78,45 @@ local function search()
     bar:StartSearch()
 end
 
-local function findReagent(b)
+local function closeProfit(restoreTab)
+    if not host:IsShown() then return end
+    host:Hide()
+    if not tab then return end
+    PanelTemplates_DeselectTab(tab)
+    if restoreTab then
+        local ah = AuctionHouseFrame
+        local selected = ah.Tabs and ah.Tabs[PanelTemplates_GetSelectedTab(ah)]
+        if selected then PanelTemplates_SelectTab(selected) end
+    end
+end
+
+local function findItem(b)
     local name = L.API.ItemInfo(b.itemID) or L.db.IDToName[b.itemID]
     if not name then print('ForeverProfit: Item name still loading. Try again.'); return end
     GameTooltip:Hide()
-    panel:Hide()
-    if tab then PanelTemplates_DeselectTab(tab) end
+    closeProfit(true)
     pending = name
     if inBuy() then search()
     else print('ForeverProfit: Click Buy to search for '..name..'.') end
 end
 
-local function reagentButton()
+local function buyButton(parent)
     local ah = AuctionHouseFrame
     -- Forward the actual player click to Blizzard, not SetDisplayMode from addon code.
     local buy = ah.BuyTab or AuctionHouseFrameBuyTab or (ah.Tabs and ah.Tabs[1])
-    local b = CreateFrame('Button',nil,child,buy and 'SecureActionButtonTemplate' or nil)
+    local b = CreateFrame('Button',nil,parent,buy and 'SecureActionButtonTemplate' or nil)
     if buy then
         b:SetAttribute('type','click')
         b:SetAttribute('clickbutton',buy)
         b:SetAttribute('useOnKeyDown',false)
         b:RegisterForClicks('LeftButtonUp')
-        b:SetScript('PostClick',findReagent)
-    else b:SetScript('OnClick',findReagent) end
+        b:SetScript('PostClick',findItem)
+    else b:SetScript('OnClick',findItem) end
+    return b
+end
+
+local function reagentButton()
+    local b = buyButton(child)
     b:SetWidth(child:GetWidth())
     b:SetHighlightTexture('Interface/QuestFrame/UI-QuestTitleHighlight')
     b.art = icon(b,0,4,29)
@@ -249,8 +265,9 @@ local function draw()
             b.art:SetTexture(texture(r.itemID))
             b.name:SetText((focused and amber or '')..r.name..'|r')
             b.sub:SetText(r.learned and muted..L.ProfessionName(r.line)..'|r' or amber..'Unlearned|r')
-            local color = r.chance == 1 and '|cffffa144' or r.chance >= .5 and '|cffffdf62' or r.chance > 0 and green or muted
-            b.chance:SetText(color..math.ceil(r.chance*100)..'% skill-up|r')
+            local chance = r.chance or 0
+            local color = chance == 1 and '|cffffa144' or chance >= .5 and '|cffffdf62' or chance > 0 and green or muted
+            b.chance:SetText(r.chance and (color..math.ceil(chance*100)..'% skill-up|r') or r.difficulty or 'Unknown')
             amount(b.cost,gold(r.cost))
             amount(b.profit,profit(r.profit))
             b.method:SetText(muted..route(r)..'|r')
@@ -262,25 +279,29 @@ local function draw()
     detail(active)
 end
 
-local scanButton, scanTimer, requested, lastScanTime
+local scanButton, scanTimer, requested, lastScanTime, scanBar
 
 local function scanState()
-    local cu = CheapUpgrades
-    local scanner = cu and cu.db and cu.Scanner
-    if not scanner or not scanner.Start or not scanner.CooldownLeft or not scanner.Busy then
-        return nil, 'Enable CheapUpgrades to run a shared full scan.'
-    end
+    local scanner = F.Scanner()
+    if not scanner then return nil, 'Full scans unavailable.' end
     if scanner:Busy() or L.AHScanRunning then
         return nil, 'Scanning AH... Showing previous prices until the shared scan is recorded.', 'Scanning...'
     end
-    if not L.db.CaptureOtherScans then
+    if not F.standalone and not L.db.CaptureOtherScans then
         return nil, 'Enable Record other addons\' full scans in /plh > Prices.'
     end
-    if scanner.ResolveSource and scanner:ResolveSource().key ~= 'self' then
-        return nil, 'Use /cu source self for a full scan that ProfLevelHelper can record.'
+    if F.standalone and not next(L.db.professions) then
+        return nil, 'Open a crafting profession before scanning.'
     end
-    local left = scanner:CooldownLeft()
+    if scanner.ResolveSource and scanner:ResolveSource().key ~= 'self' then
+        return nil, 'Use /cu source self to share a full scan.'
+    end
+    local left = math.max(scanner:CooldownLeft(),F.ScanCooldown())
     if left > 0 then
+        local existing = F.ExistingScan and F.ExistingScan()
+        if existing then
+            return existing, 'Read the listings already in memory without a new AH request.', 'Read existing scan'
+        end
         return nil, nil, ('Scan AH (%d:%02d)'):format(math.floor(left/60), left%60)
     end
     return scanner
@@ -295,19 +316,27 @@ local function updateScan()
     local scanner, message, caption = scanState()
     scanButton:SetText(caption or 'Scan AH')
     scanButton:SetEnabled(scanner ~= nil)
+    local progress, fraction = F.ScanProgress()
+    scanBar:SetShown(progress ~= nil)
+    status:SetShown(not progress)
+    if progress then
+        scanBar:SetValue(fraction)
+        scanBar.text:SetText(progress)
+    end
     if caption and not scanTimer then
         scanTimer = C_Timer.NewTicker(1,updateScan)
     elseif not caption then stopTimer() end
     local db = L.db
     if requested and db.AHScanTime ~= requested.previous then requested = nil end
+    if F.scanFailure then message = F.scanFailure end
     if not message and requested then
         message = 'No new shared prices received. Previous prices kept.'
     end
     if not message and db.AHScanTime and db.AHMarketVersion == 1 then
         local mins = math.max(0,math.floor((L.API.Clock()-db.AHScanTime)/60))
-        message = 'Full scan: '..mins..' min ago   •   ProfLevelHelper   •   Market unverified'
+        message = 'Full scan: '..mins..' min ago   •   '..(F.standalone and 'ForeverProfit' or 'ProfLevelHelper   •   Market unverified')
     end
-    status:SetText(message or 'No shared prices yet. Click Scan AH to update all professions.')
+    status:SetText(message or 'No prices yet. Click Scan AH after opening your professions.')
 end
 
 local function startScan()
@@ -361,9 +390,18 @@ local function check(x,text,on)
 end
 
 local function build(ah)
-    panel = CreateFrame('Frame',nil,ah); panel:Hide()
-    panel:SetPoint('TOPLEFT',5,-24); panel:SetPoint('BOTTOMRIGHT',-5,28)
-    panel:SetFrameLevel(ah:GetFrameLevel()+30); panel:EnableMouse(true)
+    host = CreateFrame('Frame',nil,ah); host:Hide()
+    host:SetPoint('TOPLEFT',5,-24); host:SetPoint('BOTTOMRIGHT',-5,28)
+    -- Sell draws its item and Post button above the rest of the form. Cover
+    -- both without hiding the form or clearing the player's pending sale.
+    local level = ah:GetFrameLevel()+30
+    for _,sell in pairs({ah.ItemSellFrame,ah.CommoditiesSellFrame}) do
+        for _,control in pairs({sell.ItemDisplay,sell.PostButton}) do
+            level = math.max(level,control:GetFrameLevel()+1)
+        end
+    end
+    host:SetFrameLevel(level); host:EnableMouse(true)
+    panel = CreateFrame('Frame',nil,host); panel:SetAllPoints()
     local w,h = panel:GetWidth(),panel:GetHeight()
     local split = math.floor(w*.56)
     local listWidth = split-14
@@ -389,7 +427,20 @@ local function build(ah)
     scanButton:SetSize(156,22)
     scanButton:SetText('Scan AH')
     scanButton:SetScript('OnClick',startScan)
-    status = label(panel,controlsX+4,39,w-controlsX-12,'GameFontNormalSmall')
+    status = label(panel,92,39,w-100,'GameFontNormalSmall')
+    scanBar = CreateFrame('StatusBar',nil,panel)
+    scanBar:SetPoint('TOPLEFT',92,-35)
+    scanBar:SetPoint('TOPRIGHT',-8,-35)
+    scanBar:SetHeight(20)
+    scanBar:SetStatusBarTexture('Interface\\TargetingFrame\\UI-StatusBar')
+    scanBar:SetStatusBarColor(.12,.48,.32)
+    scanBar:SetMinMaxValues(0,1)
+    local track = scanBar:CreateTexture(nil,'BACKGROUND')
+    track:SetAllPoints()
+    track:SetColorTexture(.06,.06,.05,.95)
+    scanBar.text = scanBar:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
+    scanBar.text:SetPoint('CENTER')
+    scanBar:Hide()
     hint = cell(panel,13,h-19,w-145,'GameFontHighlightSmall')
     position = cell(panel,w-132,h-19,117,'GameFontNormalSmall',true)
     fill(panel,7,67,listWidth,24,.36,.28,.16,.36)
@@ -443,7 +494,8 @@ local function build(ah)
     scroll:SetPoint('TOPLEFT',split+14,-74); scroll:SetPoint('BOTTOMRIGHT',-30,35)
     child = CreateFrame('Frame',nil,scroll); child:SetSize(w-split-46,1)
     scroll:SetScrollChild(child)
-    panel:SetScript('OnShow',function() pending = nil; refresh() end)
+    host:SetScript('OnShow',function() pending = nil end)
+    panel:SetScript('OnShow',refresh)
     panel:SetScript('OnHide',function() stopTimer(); F.CancelCheck() end)
     if CheapUpgrades and CheapUpgrades.Scanner and CheapUpgrades.Scanner.Start then
         hooksecurefunc(CheapUpgrades.Scanner,'Start',updateScan)
@@ -451,7 +503,8 @@ local function build(ah)
     hooksecurefunc(ah,'SetDisplayMode',function()
         if pending then C_Timer.After(0,search) end
     end)
-    hooksecurefunc(L,'CancelScan',schedule)
+    F.ScanChanged = schedule
+    if not F.standalone then hooksecurefunc(L,'CancelScan',schedule) end
 end
 
 local function attach()
@@ -459,20 +512,24 @@ local function attach()
     if not ah or panel then return end
     build(ah)
     local lib = LibStub and LibStub('LibAHTab-1-0',true)
-    if lib then lib:CreateTab('ForeverProfit',panel,'Profit','ForeverProfit'); return end
+    if lib then lib:CreateTab('ForeverProfit',host,'Profit','ForeverProfit'); return end
     local tabs = ah.Tabs or {}
     local last = CheapUpgradesAHTab_alts or CheapUpgradesAHTab_upgrades or tabs[#tabs] or AuctionHouseFrameAuctionsTab
     tab = CreateFrame('Button','ForeverProfitTab',ah,'AuctionHouseFrameDisplayModeTabTemplate')
     tab:SetText('Profit'); PanelTemplates_TabResize(tab,20,nil,70); PanelTemplates_DeselectTab(tab)
     if last then tab:SetPoint('TOPLEFT',last,'TOPRIGHT',-10,0) else tab:SetPoint('TOPLEFT',ah,'BOTTOMLEFT',415,2) end
-    local function close() panel:Hide(); PanelTemplates_DeselectTab(tab) end
     tab:SetScript('OnClick',function()
-        if panel:IsShown() then close(); return end
-        panel:Show(); PanelTemplates_SelectTab(tab)
+        if host:IsShown() then closeProfit(true); return end
+        -- Change only the tab artwork. Blizzard still owns the active mode.
+        for _,button in ipairs(tabs) do PanelTemplates_DeselectTab(button) end
+        host:Show(); PanelTemplates_SelectTab(tab)
     end)
+    local function close() closeProfit(true) end
     hooksecurefunc(ah,'SetDisplayMode',close)
     ah:HookScript('OnHide',close)
-    for _,b in pairs({CheapUpgradesAHTab_upgrades,CheapUpgradesAHTab_alts}) do b:HookScript('OnClick',close) end
+    for _,b in pairs({CheapUpgradesAHTab_upgrades,CheapUpgradesAHTab_alts}) do
+        b:HookScript('OnClick',function() closeProfit(false) end)
+    end
 end
 
 local events = CreateFrame('Frame')

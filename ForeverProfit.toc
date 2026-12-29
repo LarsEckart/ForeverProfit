@@ -2,10 +2,12 @@
 ## Title: ForeverProfit
 ## Notes: Compare skill-ups and crafting returns from cached auction prices.
 ## Version: 0.1.0
-## Dependencies: ProfLevelHelper
-## OptionalDeps: CheapUpgrades, QuestieDB
+## SavedVariablesPerCharacter: ForeverProfitDB
+## OptionalDeps: ProfLevelHelper, CheapUpgrades, QuestieDB
 ## X-QuestieDB-Contract: 6
 
+Provider.lua
+Scanner.lua
 Buyout.lua
 Pricing.lua
 Learning.lua

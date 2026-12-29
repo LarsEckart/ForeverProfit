@@ -1,5 +1,5 @@
 local addon, F = ...
-local L = ProfLevelHelper
+local L = F.Provider
 local db
 
 local function sourceHint(id)
@@ -29,8 +29,8 @@ end
 
 -- Only resolve the selected recipe; no extra per-row catalog or NPC lookups.
 function F.Learning(row)
-    local rec = L.CatalogRecipe(row.sid, L.RecipeData[row.line][row.sid])
     local result = {books={}}
+    local rec = L.CatalogRecipe(row.sid, L.RecipeData[row.line][row.sid])
     local function offer(price, source, rank)
         if price and (not rank or rank <= row.skill) and (not result.cost or price < result.cost) then
             result.cost, result.source = price, source
