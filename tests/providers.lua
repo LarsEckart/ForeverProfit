@@ -56,7 +56,7 @@ local function flush()
         end
     end
 end
-local listings = {{11,8,16000},{11,2,2000},{22,1,30000},{99,1,2}}
+local listings = {{11,8,16000},{11,2,2000},{22,1,30000},{6358,4,800}}
 -- Force a second batch so the UI can observe a partially processed list.
 for i=5,300 do listings[i] = {99,1,2} end
 local function check(plh,cu)
@@ -74,7 +74,7 @@ local function check(plh,cu)
     CheapUpgrades = cu and {db={},Scanner={Start=function() C_AuctionHouse.ReplicateItems() end,
         Busy=function() return false end,CooldownLeft=function() return 0 end}} or nil
     local F = {}
-    for _,file in ipairs({'Provider','Scanner','Buyout','Pricing','Learning','Window'}) do
+    for _,file in ipairs({'Provider','Fishing','Scanner','Buyout','Pricing','Learning','Window'}) do
         assert(loadfile(file..'.lua'))('ForeverProfit',F)
     end
     fire('ADDON_LOADED','ForeverProfit')
@@ -107,7 +107,8 @@ local function check(plh,cu)
         assert(market.tiers=='1996 20 11314 21')
     else
         local text,fraction = F.ScanProgress()
-        assert(text:find('2 crafting items') and fraction==1)
+        assert(text:find('3 priced items') and fraction==1)
+        assert(F.Tiers(6358)[2]==200)
         assert(#output==1 and output[1]:find('ForeverProfit: Scan complete.*Wait.*Read.*Retry.*Total'))
         now = now+10
         assert(not F.ScanProgress())
@@ -115,6 +116,9 @@ local function check(plh,cu)
         assert(not ForeverProfitDB.AHMarketData[99])
         local rows = F.Rows(true,true,'profit')
         assert(#rows==1 and rows[1].profit==10500)
+        assert(#F.Rows(true,true,'profit',197)==1)
+        assert(#F.Rows(true,true,'roi',171)==0)
+        assert(#F.Rows(true,true,'roi',nil)==1)
         local function start()
             now = now+901
             C_AuctionHouse.ReplicateItems()

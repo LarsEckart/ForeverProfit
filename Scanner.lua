@@ -95,7 +95,7 @@ local function finish(scan,reason,market,items)
     if market then
         local now = L.API.Clock()
         L.db.AHMarketData,L.db.AHMarketVersion,L.db.AHScanTime = market,1,scan.recoveredAt or now
-        completed = {at=now,message=('Scan complete  •  %d crafting items  •  %s'):format(items,timings(scan))}
+        completed = {at=now,message=('Scan complete  •  %d priced items  •  %s'):format(items,timings(scan))}
         print(('ForeverProfit: %s  •  Total %.1fs'):format(completed.message,GetTime()-scan.started))
     else
         F.scanFailure = ('Scan failed: %s  •  %s'):format(reason,timings(scan))
@@ -158,7 +158,7 @@ end
 local function process(scan,count)
     scan.received,scan.total,scan.count = GetTime(),count,count
     scan.wanted = F.CraftingItems()
-    if not next(scan.wanted) then finish(scan,'open a crafting profession first'); return end
+    for id in pairs(F.Fishing.items) do scan.wanted[id] = true end
     scan.index,scan.rows,scan.pending = 0,{},{}
     scan.lastProgress = scan.received
     local function tick()

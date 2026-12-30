@@ -1,5 +1,7 @@
 local _, F = ...
 local L = F.Provider
+local profession
+local toolbar, fishing
 local host, panel, tab, status, hint, skill, learned, sortButton
 local rows, buttons, offset, sortKey = {}, {}, 0, 'profit'
 local selected, queued, scroll, child
@@ -199,10 +201,10 @@ local function detail(row)
             note(not row.cost and 'Missing reagent prices or insufficient supply.' or 'No priced sale route.')
         end
         heading('Price breakdown')
+        note(F.RecipeStatus(row))
         if row.bound then note('This item cannot be auctioned.')
         else
             pair('Buyout per item',gold(row.sale))
-            note(F.PriceStatus(row.itemID))
             pair('Sale after 5% fee',gold(row.ah))
         end
         if row.de then pair('Disenchant, net',gold(row.de))
@@ -290,9 +292,6 @@ local function scanState()
     if not F.standalone and not L.db.CaptureOtherScans then
         return nil, 'Enable Record other addons\' full scans in /plh > Prices.'
     end
-    if F.standalone and not next(L.db.professions) then
-        return nil, 'Open a crafting profession before scanning.'
-    end
     if scanner.ResolveSource and scanner:ResolveSource().key ~= 'self' then
         return nil, 'Use /cu source self to share a full scan.'
     end
@@ -312,7 +311,7 @@ local function stopTimer()
 end
 
 local function updateScan()
-    if not panel or not panel:IsVisible() then return end
+    if not toolbar or not toolbar:IsVisible() then return end
     local scanner, message, caption = scanState()
     scanButton:SetText(caption or 'Scan AH')
     scanButton:SetEnabled(scanner ~= nil)
@@ -336,31 +335,33 @@ local function updateScan()
         local mins = math.max(0,math.floor((L.API.Clock()-db.AHScanTime)/60))
         message = 'Full scan: '..mins..' min ago   •   '..(F.standalone and 'ForeverProfit' or 'ProfLevelHelper   •   Market unverified')
     end
-    status:SetText(message or 'No prices yet. Click Scan AH after opening your professions.')
+    status:SetText(message or 'No prices yet. Click Scan AH.')
 end
 
 local function startScan()
     local scanner = scanState()
     if scanner then
         F.CancelCheck()
+        if fishing and fishing:IsShown() then fishing:Refresh() end
         requested = {previous=L.db.AHScanTime}
         scanner:Start(false)
     end
     updateScan()
 end
 local function refresh()
-    if not panel or not panel:IsVisible() then return end
+    if not toolbar or not toolbar:IsVisible() then return end
     if lastScanTime ~= L.db.AHScanTime then
         lastScanTime = L.db.AHScanTime
         F.ResetChecks()
     end
+    if fishing and fishing:IsShown() then fishing:Refresh(); updateScan(); return end
     local missing, any
-    rows, missing, any = F.Rows(skill:GetChecked(),learned:GetChecked(),sortKey)
+    rows, missing, any = F.Rows(skill:GetChecked(),learned:GetChecked(),sortKey,profession)
     updateScan()
     if not any then hint:SetText('No supported crafting professions found on this character.')
     elseif missing ~= '' then hint:SetText('Open to verify learned recipes: '..missing)
     elseif #rows == 0 then hint:SetText('No matches. Try clearing filters or check your skill cap.')
-    else hint:SetText('Click a recipe to check its buyout. Click a blue item name to search the AH.') end
+    else hint:SetText('Click a recipe to check output and ingredient prices. Click a blue item name to search the AH.') end
     if selected then
         for i,r in ipairs(rows) do
             if r.sid == selected then
@@ -374,7 +375,7 @@ local function refresh()
 end
 
 local function schedule()
-    if queued or not panel or not panel:IsVisible() then return end
+    if queued or not toolbar or not toolbar:IsVisible() then return end
     queued = true
     C_Timer.After(0.25,function() queued = false; refresh() end)
 end
@@ -413,7 +414,30 @@ local function build(ah)
     fill(panel,split,62,1,h-90,.75,.59,.32,.55)
     fill(panel,0,h-28,w,1,.75,.59,.32,.42)
     -- Leave room for the Auction House portrait in the upper-left corner.
-    local controlsX = 88
+    local switch = CreateFrame('Button',nil,host,'UIPanelButtonTemplate')
+    switch:SetFrameLevel(host:GetFrameLevel()+6)
+    switch:SetPoint('TOPLEFT',88,-8); switch:SetSize(90,24); switch:SetText('Crafting v')
+    local raidFood
+    local ui = {cell=cell,label=label,fill=fill,icon=icon,gold=gold,profit=profit}
+    local function choose(name)
+        if name == 'Fishing' and not fishing then fishing = F.Fishing.Build(host,ui) end
+        if name == 'Raid Food' and not raidFood then raidFood = F.RaidFood.Build(host,ui) end
+        switch:SetText(name..' v')
+        panel:SetShown(name == 'Crafting')
+        if fishing then fishing:SetShown(name == 'Fishing') end
+        if raidFood then raidFood:SetShown(name == 'Raid Food') end
+        if name == 'Raid Food' then toolbar:Hide()
+        elseif toolbar:IsShown() then refresh()
+        else toolbar:Show() end
+    end
+    switch:SetScript('OnClick',function(b)
+        MenuUtil.CreateContextMenu(b,function(_,menu)
+            for _,name in ipairs({'Crafting','Fishing','Raid Food'}) do
+                menu:CreateButton(name,function() choose(name) end)
+            end
+        end)
+    end)
+    local controlsX = 184
     skill = check(controlsX,'Skill-ups only',true)
     learned = check(controlsX+137,'Learned recipes only',false)
     sortButton = CreateFrame('Button',nil,panel,'UIPanelButtonTemplate')
@@ -422,13 +446,16 @@ local function build(ah)
         sortKey = sortKey == 'profit' and 'roi' or 'profit'
         b:SetText(sortKey == 'profit' and 'Sort: Profit' or 'Sort: ROI'); reset()
     end)
-    scanButton = CreateFrame('Button',nil,panel,'UIPanelButtonTemplate')
-    scanButton:SetPoint('LEFT',sortButton,'RIGHT',8,0)
+    -- Crafting and Fishing read the same snapshot and share one scan control.
+    toolbar = CreateFrame('Frame',nil,host); toolbar:SetAllPoints()
+    toolbar:SetFrameLevel(host:GetFrameLevel()+3)
+    scanButton = CreateFrame('Button',nil,toolbar,'UIPanelButtonTemplate')
+    scanButton:SetPoint('TOPRIGHT',-6,-9)
     scanButton:SetSize(156,22)
     scanButton:SetText('Scan AH')
     scanButton:SetScript('OnClick',startScan)
-    status = label(panel,92,39,w-100,'GameFontNormalSmall')
-    scanBar = CreateFrame('StatusBar',nil,panel)
+    status = label(toolbar,92,39,w-100,'GameFontNormalSmall')
+    scanBar = CreateFrame('StatusBar',nil,toolbar)
     scanBar:SetPoint('TOPLEFT',92,-35)
     scanBar:SetPoint('TOPRIGHT',-8,-35)
     scanBar:SetHeight(20)
@@ -449,7 +476,26 @@ local function build(ah)
     local function header(x,width,title)
         cell(panel,7+x,73,width,'GameFontNormalSmall',true):SetText(title)
     end
-    cell(panel,18,73,nameWidth+20,'GameFontNormal'):SetText('Recipe')
+    local professionButton = CreateFrame('Button',nil,panel,'UIPanelButtonTemplate')
+    professionButton:SetPoint('TOPLEFT',10,-67)
+    professionButton:SetSize(costX-6,24)
+    professionButton:SetText('All professions v')
+    professionButton:SetScript('OnClick',function(b)
+        MenuUtil.CreateContextMenu(b,function(_,menu)
+            local function option(line,name)
+                menu:CreateRadio(name,function() return profession == line end,function()
+                    profession = line
+                    b:SetText(name..' v')
+                    reset()
+                end)
+            end
+            option(nil,'All professions')
+            local lines = {}
+            for line in pairs(L.LearnedProfessions()) do lines[#lines+1] = line end
+            table.sort(lines,function(a,b) return L.ProfessionName(a) < L.ProfessionName(b) end)
+            for _,line in ipairs(lines) do option(line,L.ProfessionName(line)) end
+        end)
+    end)
     header(costX,75,'Cost')
     header(profitX,80,'Profit')
     header(roiX,46,'ROI')
@@ -482,8 +528,7 @@ local function build(ah)
         b:SetScript('OnLeave',function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
         b:SetScript('OnClick',function(self)
             selected = self.row.sid
-            F.CheckOutput(self.row.itemID,refresh)
-            draw()
+            F.CheckRecipe(self.row,refresh,draw)
         end)
     end
     panel:EnableMouseWheel(true)
@@ -495,8 +540,9 @@ local function build(ah)
     child = CreateFrame('Frame',nil,scroll); child:SetSize(w-split-46,1)
     scroll:SetScrollChild(child)
     host:SetScript('OnShow',function() pending = nil end)
-    panel:SetScript('OnShow',refresh)
-    panel:SetScript('OnHide',function() stopTimer(); F.CancelCheck() end)
+    toolbar:SetScript('OnShow',refresh)
+    toolbar:SetScript('OnHide',stopTimer)
+    panel:SetScript('OnHide',F.CancelCheck)
     if CheapUpgrades and CheapUpgrades.Scanner and CheapUpgrades.Scanner.Start then
         hooksecurefunc(CheapUpgrades.Scanner,'Start',updateScan)
     end
@@ -517,7 +563,7 @@ local function attach()
     local last = CheapUpgradesAHTab_alts or CheapUpgradesAHTab_upgrades or tabs[#tabs] or AuctionHouseFrameAuctionsTab
     tab = CreateFrame('Button','ForeverProfitTab',ah,'AuctionHouseFrameDisplayModeTabTemplate')
     tab:SetText('Profit'); PanelTemplates_TabResize(tab,20,nil,70); PanelTemplates_DeselectTab(tab)
-    if last then tab:SetPoint('TOPLEFT',last,'TOPRIGHT',-10,0) else tab:SetPoint('TOPLEFT',ah,'BOTTOMLEFT',415,2) end
+    if last then tab:SetPoint('TOPLEFT',last,'TOPRIGHT',3,0) else tab:SetPoint('TOPLEFT',ah,'BOTTOMLEFT',415,2) end
     tab:SetScript('OnClick',function()
         if host:IsShown() then closeProfit(true); return end
         -- Change only the tab artwork. Blizzard still owns the active mode.

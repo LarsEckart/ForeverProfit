@@ -1,14 +1,17 @@
 ## Interface: 16001
 ## Title: ForeverProfit
-## Notes: Compare skill-ups and crafting returns from cached auction prices.
+## Notes: Compare crafting returns, fishing spots and raid food.
 ## Version: 0.1.0
-## SavedVariablesPerCharacter: ForeverProfitDB
+## SavedVariablesPerCharacter: ForeverProfitDB, ForeverProfitFishingDB
 ## OptionalDeps: ProfLevelHelper, CheapUpgrades, QuestieDB
 ## X-QuestieDB-Contract: 6
 
 Provider.lua
+Fishing.lua
+FishingView.lua
 Scanner.lua
 Buyout.lua
 Pricing.lua
+RaidFood.lua
 Learning.lua
 Window.lua

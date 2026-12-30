@@ -4,8 +4,8 @@ local min = math.min
 
 local tiers = F.Tiers
 
-function F.Buy(id, count)
-    local vendor, prices = L.VendorPrice(id), tiers(id)
+function F.Buy(id, count, liveTiers)
+    local vendor, prices = L.VendorPrice(id), liveTiers or tiers(id)
     local left, spent = count, 0
     for i = 1, #prices - 1, 2 do
         local price = prices[i+1]
@@ -100,12 +100,34 @@ local function evaluate(row, entry, enchanting)
     end
 end
 
-function F.Rows(skillOnly, knownOnly, sortKey)
+-- Fishing shows uses even when this character cannot cook the dish yet.
+function F.FishRecipes(fishID)
+    local recipes = {}
+    local cooking = L.RecipeData[185]
+    for sid,entry in pairs(cooking or {}) do
+        local mats = entry[7] or {}
+        for i=1,#mats,2 do
+            if mats[i] == fishID and (entry[5] or 0) > 0 then
+                local row = {sid=sid}
+                evaluate(row,entry,false)
+                recipes[#recipes+1] = row
+                break
+            end
+        end
+    end
+    -- Keep the current page stable while names and prices load.
+    table.sort(recipes,function(a,b) return a.sid < b.sid end)
+    return recipes,cooking and next(cooking) ~= nil
+end
+
+function F.Rows(skillOnly, knownOnly, sortKey, profession)
     local rows, professions = {}, L.LearnedProfessions()
+    -- A filter limits recipes, not access to disenchanting from another profession.
+    local lines = profession and {[profession]=professions[profession]} or professions
     local saved = L.CharacterData().professions
     local missing = {}
     F.waiting = {}
-    for line, skill in pairs(professions) do
+    for line, skill in pairs(lines) do
         local known = {}
         for _, sid in ipairs((saved[line] or {}).known or {}) do known[sid] = true end
         if not next(known) then missing[#missing+1] = L.ProfessionName(line) end
