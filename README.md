@@ -35,6 +35,17 @@ Select a fish to see its **Cooking** recipes. Use **Next** for more dishes. Clic
 
 Loot listed fish normally. ForeverProfit measures from the first fish taken to the last. Changing zones, reloading or going over two minutes between catches starts a new trip. The last trip includes every listed fish you took. Zone totals skip the first fish of each trip because there's no wait time for it. After five minutes of timed catches in a zone, compare hourly values at current prices. An asterisk marks missing prices. Estimates exclude other loot, travel, fees and bait costs.
 
+## Flipping
+
+Open **Profit** and choose **Flipping** from the top-left menu with CheapUpgrades enabled. No profession or research run required. Run **Scan AH** once after installing this update and keep the AH open while it checks identical listings. Older scans only kept the cheapest copy. Later visits reuse the matching saved prices. The first visit loads item stats in batches. The view looks for unenchanted level 5–25 greens with Monkey, Tiger, Agility, Bear, Owl, Eagle, Magic, Sorcerer or Healing.
+
+- **First** marks the earliest known level for those bonus stats in that gear type and slot. **Breakpoints only** keeps just those items.
+- Set **Max buy** (20s), **Min profit** (30s) and **Resale cap** (99s, up to 500s). Enter silver and press Enter. **Profit if sold** subtracts the buyout and AH cut from the cap or one copper below the cheapest alternative, whichever is less. It excludes lost deposits.
+- **Below** uses the lowest of your cap, the next identical copy, and equivalent gear. Buying one copy leaves any others at the same price in competition. The details show how many identical copies remain and the cheapest price among them. Equivalent gear must match the type, suffix and bonus stats, up to three levels higher. Base armor can differ. Weapon DPS must match.
+- Ranking combines profit and ROI, with bonuses for a breakpoint (star) and multiple matches. **No match** rows appear last: their profit assumes a sale at your cap without a comparable price.
+- The scan age refers to the saved prices. The cooldown starts at request time, even if the request fails. Reopen Flipping to retry unresolved items.
+- Scroll to browse. Select gear to inspect other asks, then **Find in Buy** to verify the exact suffix, current price and competing copies. The snapshot does not show every listing. Use **Crafting** to return.
+
 ## Reading the estimates
 
 Profit is the better available net return from selling the item or disenchanting it, minus the cost of one craft. Estimates use a 5% AH fee, available price tiers and known vendor prices. Materials in your bags still count toward cost. ROI is profit divided by crafting cost.

@@ -93,7 +93,7 @@ local function closeProfit(restoreTab)
 end
 
 local function findItem(b)
-    local name = L.API.ItemInfo(b.itemID) or L.db.IDToName[b.itemID]
+    local name = b.searchName or L.API.ItemInfo(b.itemID) or L.db.IDToName[b.itemID]
     if not name then print('ForeverProfit: Item name still loading. Try again.'); return end
     GameTooltip:Hide()
     closeProfit(true)
@@ -417,22 +417,24 @@ local function build(ah)
     local switch = CreateFrame('Button',nil,host,'UIPanelButtonTemplate')
     switch:SetFrameLevel(host:GetFrameLevel()+6)
     switch:SetPoint('TOPLEFT',88,-8); switch:SetSize(90,24); switch:SetText('Crafting v')
-    local raidFood
-    local ui = {cell=cell,label=label,fill=fill,icon=icon,gold=gold,profit=profit}
+    local flips,raidFood
+    local ui = {cell=cell,label=label,fill=fill,icon=icon,gold=gold,profit=profit,buyButton=buyButton}
     local function choose(name)
+        if name == 'Flipping' and not flips then flips = F.Flips.Build(host,ui) end
         if name == 'Fishing' and not fishing then fishing = F.Fishing.Build(host,ui) end
         if name == 'Raid Food' and not raidFood then raidFood = F.RaidFood.Build(host,ui) end
         switch:SetText(name..' v')
         panel:SetShown(name == 'Crafting')
+        if flips then flips:SetShown(name == 'Flipping') end
         if fishing then fishing:SetShown(name == 'Fishing') end
         if raidFood then raidFood:SetShown(name == 'Raid Food') end
-        if name == 'Raid Food' then toolbar:Hide()
+        if name == 'Flipping' or name == 'Raid Food' then toolbar:Hide()
         elseif toolbar:IsShown() then refresh()
         else toolbar:Show() end
     end
     switch:SetScript('OnClick',function(b)
         MenuUtil.CreateContextMenu(b,function(_,menu)
-            for _,name in ipairs({'Crafting','Fishing','Raid Food'}) do
+            for _,name in ipairs({'Crafting','Flipping','Fishing','Raid Food'}) do
                 menu:CreateButton(name,function() choose(name) end)
             end
         end)

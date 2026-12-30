@@ -18,7 +18,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lua5.1
-          for file in *.lua; do luac5.1 -p "$file"; done
+          for file in *.lua Flipping/*.lua Research/*.lua; do luac5.1 -p "$file"; done
           for test in tests/*.lua; do lua5.1 "$test"; done
 
       - name: Package addon
@@ -49,7 +49,8 @@ jobs:
 
           with ZipFile(f"dist/ForeverProfit-v{version}.zip") as archive:
               expected = {"ForeverProfit/ForeverProfit.toc", "ForeverProfit/README.md"}
-              expected.update(f"ForeverProfit/{path.name}" for path in Path(".").glob("*.lua"))
+              expected.update(f"ForeverProfit/{path}" for folder in (".", "Flipping", "Research")
+                              for path in Path(folder).glob("*.lua"))
               if set(archive.namelist()) != expected or archive.testzip() is not None:
                   raise SystemExit("Invalid addon package")
 

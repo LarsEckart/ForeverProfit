@@ -1,8 +1,9 @@
 ## Interface: 16001
 ## Title: ForeverProfit
-## Notes: Compare crafting returns, fishing spots and raid food.
+## Notes: Compare crafting returns, gear flips, fishing spots and raid food.
 ## Version: 0.1.0
 ## SavedVariablesPerCharacter: ForeverProfitDB, ForeverProfitFishingDB
+## SavedVariables: ForeverProfitResearchDB, ForeverProfitFlipDB
 ## OptionalDeps: ProfLevelHelper, CheapUpgrades, QuestieDB
 ## X-QuestieDB-Contract: 6
 
@@ -14,4 +15,8 @@ Buyout.lua
 Pricing.lua
 RaidFood.lua
 Learning.lua
+Flipping/Market.lua
+Flipping/Competition.lua
+Flipping/View.lua
 Window.lua
+Research/Collect.lua
