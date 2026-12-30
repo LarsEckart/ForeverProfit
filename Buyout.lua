@@ -11,7 +11,15 @@ function F.Tiers(id)
     end
     if q then return q.tiers end -- empty means confirmed no buyouts
     local market = db.AHMarketVersion == 1 and db.AHMarketData and db.AHMarketData[id]
-    return market and market.tiers or {}
+    local tiers = market and market.tiers
+    if type(tiers) ~= 'string' then return tiers or {} end
+
+    -- ProfLevelHelper packs alternating quantities and unit prices into text.
+    local flat = {}
+    for value in tiers:gmatch('%S+') do
+        flat[#flat+1] = tonumber(value)
+    end
+    return flat
 end
 
 function F.PriceStatus(id)

@@ -98,6 +98,13 @@ local function check(plh,cu)
     if plh then
         assert(#output==0)
         assert(F.Provider==ProfLevelHelper and not ForeverProfitDB and not next(ProfLevelHelper.db))
+        ProfLevelHelper.VendorPrice = function() return nil end
+        local market = {tiers='1996 20 11314 21'}
+        ProfLevelHelper.db.AHMarketVersion = 1
+        ProfLevelHelper.db.AHMarketData = {[2589]=market}
+        assert(F.Buy(2589,2)==40 and F.Buy(2589,1997)==1996*20+21)
+        assert(F.PriceStatus(2589)=='Cached buyout')
+        assert(market.tiers=='1996 20 11314 21')
     else
         local text,fraction = F.ScanProgress()
         assert(text:find('2 crafting items') and fraction==1)
